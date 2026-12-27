@@ -1,0 +1,68 @@
+name: SDK
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.15']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.5
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - run: sha256sum openapi.yaml | diff - openapi.yaml.sha256
+      - run: uv sync --locked
+      - name: Verify generation
+        run: |
+          set -euo pipefail
+          uv run --locked python scripts/generate.py
+          git add --all
+          git diff --cached --exit-code
+      - run: uv run --locked ruff check
+      - run: uv run --locked ruff format --check
+      - run: uv run --locked mypy
+      - run: uv run --locked pytest
+      - name: Test the oldest supported httpx
+        run: uv run --locked --with httpx==0.27.0 pytest
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.5
+          python-version: '3.11'
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv build
+      - name: Install the wheel in an empty environment
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/consumer"
+          cp README.md tests/consumer.py tests/readme.py "$RUNNER_TEMP/consumer/"
+          cd "$RUNNER_TEMP/consumer"
+          uv venv
+          uv pip install "$GITHUB_WORKSPACE"/dist/teleonomy-*.whl
+          "$GITHUB_WORKSPACE/.venv/bin/mypy" --strict --python-executable .venv/bin/python consumer.py
+          .venv/bin/python consumer.py
+          .venv/bin/python readme.py README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teleonomy-sdk
+          path: |
+            dist/teleonomy-*.whl
+            dist/teleonomy-*.tar.gz
+          if-no-files-found: error

@@ -1,0 +1,100 @@
+name: Check for public API changes
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 4 * * *'
+permissions:
+  contents: read
+jobs:
+  generate:
+    if: github.repository == 'teleonomy/python' && github.ref == 'refs/heads/main'
+    outputs:
+      revision: ${{ steps.api.outputs.revision }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.5
+          python-version: '3.11'
+          enable-cache: false
+      - name: Download one immutable revision
+        id: api
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api repos/teleonomy/openapi/commits/main --jq .sha)
+          for file in openapi.yaml openapi.yaml.sha256; do
+            curl -fsSL "https://raw.githubusercontent.com/teleonomy/openapi/$sha/$file" -o "$file"
+          done
+          sha256sum openapi.yaml | diff - openapi.yaml.sha256
+          if ! git diff --quiet -- openapi.yaml; then echo "revision=$sha" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.api.outputs.revision
+        run: |
+          set -euo pipefail
+          uv sync --locked
+          uv run --locked python scripts/generate.py
+          uv run --locked mypy
+          uv run --locked pytest
+      - uses: actions/upload-artifact@v4
+        if: steps.api.outputs.revision
+        with:
+          name: api-update
+          path: |
+            openapi.yaml
+            openapi.yaml.sha256
+            REFERENCE.md
+            operations.json
+            src/teleonomy/_generated/*.py
+          if-no-files-found: error
+  propose:
+    needs: generate
+    if: needs.generate.outputs.revision || (github.event_name == 'workflow_dispatch' && vars.SDK_APP_CLIENT_ID != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.generate.outputs.revision
+        with:
+          name: api-update
+      - name: Authenticate as the SDK App via workload federation
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: bot
+        with:
+          client-id: ${{ vars.SDK_APP_CLIENT_ID }}
+          owner: teleonomy
+          repositories: python
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Confirm the installation token is scoped to this SDK
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          [[ "$(gh api installation/repositories --jq '[.repositories[].full_name] == ["teleonomy/python"]')" == true ]]
+      - name: Propose the new snapshot and generated reference
+        if: needs.generate.outputs.revision
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          SHA: ${{ needs.generate.outputs.revision }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Expected an installation token}"
+          [[ "$(gh api repos/teleonomy/python/commits/main --jq .sha)" == "$GITHUB_SHA" ]] || exit 0
+          sha256sum openapi.yaml | diff - openapi.yaml.sha256
+          branch="api/$SHA"
+          gh auth setup-git
+          if [[ -n "$(gh pr list -H "$branch" --state all --json number --jq '.[].number')" ]]; then exit 0; fi
+          git add openapi.yaml openapi.yaml.sha256 REFERENCE.md operations.json src/teleonomy/_generated
+          git -c 'user.name=teleonomy-sdk-bot[bot]' -c 'user.email=teleonomy-sdk-bot[bot]@users.noreply.github.com' commit -m "Generate SDK from teleonomy/openapi@$SHA"
+          if ! git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create -H "$branch" -B main --title "Update public contract to ${SHA:0:12}" --body "Source https://github.com/teleonomy/openapi/commit/$SHA"

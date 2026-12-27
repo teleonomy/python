@@ -1,0 +1,54 @@
+name: Publish SDK
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact package version to verify
+        required: true
+        type: string
+      publish:
+        description: Publish this version to PyPI
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: pypi-publish
+jobs:
+  build:
+    if: github.repository == 'teleonomy/python' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/sdk.yml
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: teleonomy-sdk
+          path: dist
+      - name: Verify the tested archives
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          name="teleonomy-$VERSION"
+          diff <(ls dist) <(printf '%s\n' "$name-py3-none-any.whl" "$name.tar.gz")
+          unzip -p "dist/$name-py3-none-any.whl" "$name.dist-info/METADATA" > wheel
+          tar xzOf "dist/$name.tar.gz" "$name/PKG-INFO" > sdist
+          for metadata in wheel sdist; do
+            grep -Fx 'Name: teleonomy' "$metadata"
+            grep -Fx "Version: $VERSION" "$metadata"
+            grep -Fx 'Project-URL: Source, https://github.com/teleonomy/python' "$metadata"
+          done
+          [[ "$(gh api repos/teleonomy/python/commits/main --jq .sha)" == "$GITHUB_SHA" ]]
+          [[ "$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/teleonomy/$VERSION/json")" == 404 ]]
+      - name: Publish only on explicit request
+        if: inputs.publish
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
