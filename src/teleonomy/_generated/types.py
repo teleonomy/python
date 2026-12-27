@@ -4,6 +4,7 @@ from typing import Any, Literal, Required, TypeAlias, TypedDict
 
 __all__ = [
     "Access",
+    "AccessIdentity",
     "Action",
     "AddFolderRequest",
     "AddFolderResponse",
@@ -70,7 +71,6 @@ __all__ = [
     "MachineFile",
     "MachineState",
     "MachineUsagePoint",
-    "ManagedIdentity",
     "Me",
     "Message",
     "Money",
@@ -185,6 +185,25 @@ class Access(TypedDict, total=False):
     """
     createTime: "Timestamp"
     """Output only."""
+
+
+class AccessIdentity(TypedDict, total=False):
+    """An identity of a project, which an agent's requests act as."""
+
+    name: str
+    """(IDENTIFIER)"""
+    accessVersionId: str
+    """The active access's version id; empty if none was set.
+
+    Output only.
+    """
+    createTime: "Timestamp"
+    """Output only."""
+    disableTime: "Timestamp"
+    """Set once the identity is disabled.
+
+    Output only.
+    """
 
 
 Action: TypeAlias = Literal["ACTION_UNSPECIFIED", "ACTION_USE"]
@@ -747,19 +766,21 @@ HmacSchemeEncoding: TypeAlias = Literal["ENCODING_UNSPECIFIED", "ENCODING_HEX", 
 
 
 class Identity(TypedDict, total=False):
-    """An identity of a project, which an agent's requests act as."""
-
     name: str
     """(IDENTIFIER)"""
-    accessVersionId: str
-    """The active access's version id; empty if none was set.
+    project: str
+    """Output only."""
+    createTime: "Timestamp"
+    """Output only."""
+    managed: bool
+    """Whether the identity is an agent's, made with `:createManaged`: it can
+    own a machine, a volume and sessions. An identity made with `POST
+    …/identities` is not.
 
     Output only.
     """
-    createTime: "Timestamp"
-    """Output only."""
     disableTime: "Timestamp"
-    """Set once the identity is disabled.
+    """When the identity was disabled; unset while it is enabled.
 
     Output only.
     """
@@ -792,7 +813,7 @@ class ListFunctionsResponse(TypedDict, total=False):
 
 
 class ListIdentitiesResponse(TypedDict, total=False):
-    identities: "list[ManagedIdentity]"
+    identities: "list[Identity]"
     nextPageToken: str
 
 
@@ -1060,27 +1081,6 @@ class MachineUsagePoint(TypedDict, total=False):
     `Volume.used_bytes`. Recorded only while the machine runs.
 
     A 64-bit integer, as a decimal string.
-    """
-
-
-class ManagedIdentity(TypedDict, total=False):
-    name: str
-    """(IDENTIFIER)"""
-    project: str
-    """Output only."""
-    createTime: "Timestamp"
-    """Output only."""
-    managed: bool
-    """Whether the identity is an agent's, made with `:createManaged`: it can
-    own a machine, a volume and sessions. An identity made with `POST
-    …/identities` is not.
-
-    Output only.
-    """
-    disableTime: "Timestamp"
-    """When the identity was disabled; unset while it is enabled.
-
-    Output only.
     """
 
 

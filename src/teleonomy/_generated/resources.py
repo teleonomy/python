@@ -1395,7 +1395,7 @@ class Identities:
 
     def list_items(
         self, project: str, *, page_size: int | None = None, timeout: Timeout | None = None
-    ) -> Iterator[types.ManagedIdentity]:
+    ) -> Iterator[types.Identity]:
         """List identities, one at a time. It fetches a page when it gets there.
 
         List the project's identities: the agents' (`managed`) and the others.
@@ -1409,7 +1409,7 @@ class Identities:
 
     def list_all(
         self, project: str, *, page_size: int | None = None, timeout: Timeout | None = None
-    ) -> builtins.list[types.ManagedIdentity]:
+    ) -> builtins.list[types.Identity]:
         """List identities, from every page, in one list.
 
         List the project's identities: the agents' (`managed`) and the others.
@@ -1417,8 +1417,8 @@ class Identities:
         return list(self.list_items(project, page_size=page_size, timeout=timeout))
 
     def create(
-        self, project: str, body: types.Identity, *, timeout: Timeout | None = None
-    ) -> types.Identity:
+        self, project: str, body: types.AccessIdentity, *, timeout: Timeout | None = None
+    ) -> types.AccessIdentity:
         """Create an identity.
 
         CreateIdentity makes an identity in the project that is not an agent's:
@@ -1426,21 +1426,19 @@ class Identities:
         CreateManagedIdentity for an agent.
         """
         return cast(
-            types.Identity,
+            types.AccessIdentity,
             self._http.request(
                 "POST", f"/v1/projects/{segment(project)}/identities", body=body, timeout=timeout
             ),
         )
 
-    def get(
-        self, project: str, identity: str, *, timeout: Timeout | None = None
-    ) -> types.ManagedIdentity:
+    def get(self, project: str, identity: str, *, timeout: Timeout | None = None) -> types.Identity:
         """Get an identity.
 
         Read an identity of the project, an agent's or another.
         """
         return cast(
-            types.ManagedIdentity,
+            types.Identity,
             self._http.request(
                 "GET",
                 f"/v1/projects/{segment(project)}/identities/{segment(identity)}",
@@ -1514,14 +1512,14 @@ class Identities:
 
     def disable_identity(
         self, project: str, identity: str, *, timeout: Timeout | None = None
-    ) -> types.Identity:
+    ) -> types.AccessIdentity:
         """Disable an identity.
 
         DisableIdentity ends the identity's instances now and refuses its
         runners for good.
         """
         return cast(
-            types.Identity,
+            types.AccessIdentity,
             self._http.request(
                 "POST",
                 f"/v1/projects/{segment(project)}/identities/{segment(identity)}:disable",
@@ -1529,16 +1527,14 @@ class Identities:
             ),
         )
 
-    def create_managed(
-        self, project: str, *, timeout: Timeout | None = None
-    ) -> types.ManagedIdentity:
+    def create_managed(self, project: str, *, timeout: Timeout | None = None) -> types.Identity:
         """Create an agent's identity.
 
         Create an identity for an agent in the project: it can own a machine, a
         volume and sessions.
         """
         return cast(
-            types.ManagedIdentity,
+            types.Identity,
             self._http.request(
                 "POST", f"/v1/projects/{segment(project)}/identities:createManaged", timeout=timeout
             ),

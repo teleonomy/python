@@ -56,8 +56,9 @@ METHODS = {
     "DeleteManagedIdentity": "delete_managed",
 }
 STANDARD = ("Get List Create Update Delete Start Stop Wake Suspend Expunge Undelete Revoke").split()
-# Two packages have an Identity. ManagedIdentityService returns this one.
-TYPE_NAMES = {"teleonomy.directory.v1.Identity": "ManagedIdentity"}
+# Two packages have an Identity. identities.get and list return the directory's,
+# which keeps the name. The Go SDK uses the same two names.
+TYPE_NAMES = {"teleonomy.identities.v1.Identity": "AccessIdentity"}
 
 SCHEMA_KEYS = {
     "$ref", "additionalProperties", "description", "enum", "examples", "format", "items",

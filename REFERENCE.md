@@ -76,8 +76,8 @@ OpenAPI SHA-256: `cd2f4eb6131eb2244fdc4e920ca9c92088a954e2e7ddf1761c177622f8679e
 | `identities.list(project, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/identities` | `ListIdentitiesResponse` | `teleonomy.directory.v1.ManagedIdentityService.ListIdentities` |
 | `identities.list_items(project, *, page_size=None)` | Paginated helper | Iterator of identities | |
 | `identities.list_all(project, *, page_size=None)` | Paginated helper | List of all identities | |
-| `identities.create(project, body: Identity)` | `POST /v1/projects/{project}/identities` | `Identity` | `teleonomy.identities.v1.IdentityService.CreateIdentity` |
-| `identities.get(project, identity)` | `GET /v1/projects/{project}/identities/{identity}` | `ManagedIdentity` | `teleonomy.directory.v1.ManagedIdentityService.GetIdentity` |
+| `identities.create(project, body: AccessIdentity)` | `POST /v1/projects/{project}/identities` | `AccessIdentity` | `teleonomy.identities.v1.IdentityService.CreateIdentity` |
+| `identities.get(project, identity)` | `GET /v1/projects/{project}/identities/{identity}` | `Identity` | `teleonomy.directory.v1.ManagedIdentityService.GetIdentity` |
 | `identities.delete_managed(project, identity)` | `DELETE /v1/projects/{project}/identities/{identity}` | `Empty` | `teleonomy.directory.v1.ManagedIdentityService.DeleteManagedIdentity` |
 | `identities.get_access(project, identity)` | `GET /v1/projects/{project}/identities/{identity}/access` | `Access` | `teleonomy.identities.v1.IdentityService.GetAccess` |
 | `identities.update_access(project, identity, body: Access, *, update_mask=None)` | `PATCH /v1/projects/{project}/identities/{identity}/access` | `Access` | `teleonomy.identities.v1.IdentityService.UpdateAccess` |
@@ -99,8 +99,8 @@ OpenAPI SHA-256: `cd2f4eb6131eb2244fdc4e920ca9c92088a954e2e7ddf1761c177622f8679e
 | `sessions.cancel_turn(project, identity, session, body: CancelTurnRequest)` | `POST /v1/projects/{project}/identities/{identity}/sessions/{session}:cancelTurn` | `CancelTurnResponse` | `teleonomy.sessions.v1.SessionService.CancelTurn` |
 | `sessions.take_session(project, identity, session)` | `POST /v1/projects/{project}/identities/{identity}/sessions/{session}:take` | `Session` | `teleonomy.sessions.v1.SessionService.TakeSession` |
 | `sessions.send_message(project, identity, body: SendMessageRequest)` | `POST /v1/projects/{project}/identities/{identity}/sessions:sendMessage` | `SendMessageResponse` | `teleonomy.sessions.v1.SessionService.SendMessage` |
-| `identities.disable_identity(project, identity)` | `POST /v1/projects/{project}/identities/{identity}:disable` | `Identity` | `teleonomy.identities.v1.IdentityService.DisableIdentity` |
-| `identities.create_managed(project)` | `POST /v1/projects/{project}/identities:createManaged` | `ManagedIdentity` | `teleonomy.directory.v1.ManagedIdentityService.CreateManagedIdentity` |
+| `identities.disable_identity(project, identity)` | `POST /v1/projects/{project}/identities/{identity}:disable` | `AccessIdentity` | `teleonomy.identities.v1.IdentityService.DisableIdentity` |
+| `identities.create_managed(project)` | `POST /v1/projects/{project}/identities:createManaged` | `Identity` | `teleonomy.directory.v1.ManagedIdentityService.CreateManagedIdentity` |
 | `machines.list(project, *, page_size=None, page_token=None, show_deleted=None)` | `GET /v1/projects/{project}/machines` | `ListMachinesResponse` | `teleonomy.compute.v1.MachineService.ListMachines` |
 | `machines.list_items(project, *, page_size=None, show_deleted=None)` | Paginated helper | Iterator of machines | |
 | `machines.list_all(project, *, page_size=None, show_deleted=None)` | Paginated helper | List of all machines | |
