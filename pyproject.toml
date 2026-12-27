@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "teleonomy"
+version = "0.1.0"
+description = "Typed Python client for the public Teleonomy API"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Teleonomy" }]
+dependencies = ["httpx>=0.27,<1"]
+classifiers = [
+  "Framework :: AsyncIO",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Documentation = "https://teleonomy.com/docs/api/"
+Source = "https://github.com/teleonomy/python"
+
+[dependency-groups]
+dev = [
+  "mypy==2.5.0",
+  "pytest==9.2.0",
+  "pyyaml==6.0.5",
+  "ruff==0.17.8",
+  "types-pyyaml==6.0.12.20261226",
+]
+
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
+exclude = ["/.github"]
+
+[tool.hatch.build.targets.wheel]
+# Upload tools reject a metadata version newer than they know.
+core-metadata-version = "2.4"
+packages = ["src/teleonomy"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Descriptions come from the contract as they are.
+"src/teleonomy/_generated/*" = ["E501", "RUF001", "RUF002"]
+
+[tool.mypy]
+strict = true
+files = ["src", "scripts", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
