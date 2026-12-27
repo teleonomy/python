@@ -70,7 +70,7 @@ A field that you leave out is not sent. `None`, `False`, `0` and `""` in a body 
 
 ## Errors and timeouts
 
-Resource methods raise `TeleonomyError`. Inspect `status` and `code`. A network error has status zero, and the httpx exception as `__cause__`. An ID that would change the request path, and a `base_url` that is not an origin, raise `ValueError`.
+Resource methods raise `TeleonomyError`. Inspect `status` and `code`. `metadata` has what some codes need: when `functions.call` ends with `RUN_NOT_FINISHED`, `metadata["run"]` names the run to wait for. A network error has status zero, and the httpx exception as `__cause__`. An ID that would change the request path, and a `base_url` that is not an origin, raise `ValueError`.
 
 ```python
 import os
