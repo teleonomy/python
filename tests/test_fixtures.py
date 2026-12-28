@@ -53,6 +53,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         text = json.dumps(respond["json"]) if "json" in respond else respond.get("text", "")
         self.send_response(respond["status"])
+        # Without this the client may reuse the connection just before it closes.
+        self.send_header("Connection", "close")
         if "json" in respond:
             self.send_header("Content-Type", "application/json")
         if "location" in respond:
