@@ -52,6 +52,6 @@ def alpha(tel: Teleonomy) -> str:
         },
     )
     tel.functions.call("prj_demo", "fn_1", {"body": {"any": ["json", 1, None]}})
-    tel.agent_config.get("prj_demo", "prn_agent")
+    tel.agent_config.get("prj_demo", "mch_agent")
     tel.skills.get("prj_demo", "minutes")
     return function.get("name", "")

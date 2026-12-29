@@ -131,6 +131,76 @@ class Credentials:
             ),
         )
 
+    def list_events(
+        self,
+        project: str,
+        credential: str,
+        *,
+        page_size: int | None = None,
+        page_token: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> types.ListEventsResponse:
+        """List events.
+
+        ListEvents returns the changes in the health of a credential's OAuth
+        versions in the last 7 days, the latest first, at most the latest 1000.
+
+        Args:
+            page_size: (OPTIONAL) At most this many; 50 if 0, at most 1000.
+        """
+        return cast(
+            types.ListEventsResponse,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/credentials/{segment(credential)}/events",
+                query={"pageSize": page_size, "pageToken": page_token},
+                timeout=timeout,
+            ),
+        )
+
+    def list_events_items(
+        self,
+        project: str,
+        credential: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> Iterator[types.Event]:
+        """List events, one at a time. It fetches a page when it gets there.
+
+        ListEvents returns the changes in the health of a credential's OAuth
+        versions in the last 7 days, the latest first, at most the latest 1000.
+
+        Args:
+            page_size: (OPTIONAL) At most this many; 50 if 0, at most 1000.
+        """
+        return iterate(
+            lambda page_token: self.list_events(
+                project, credential, page_size=page_size, timeout=timeout, page_token=page_token
+            ),
+            "events",
+        )
+
+    def list_events_all(
+        self,
+        project: str,
+        credential: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> builtins.list[types.Event]:
+        """List events, from every page, in one list.
+
+        ListEvents returns the changes in the health of a credential's OAuth
+        versions in the last 7 days, the latest first, at most the latest 1000.
+
+        Args:
+            page_size: (OPTIONAL) At most this many; 50 if 0, at most 1000.
+        """
+        return list(
+            self.list_events_items(project, credential, page_size=page_size, timeout=timeout)
+        )
+
     def get_oauth_client(
         self, project: str, credential: str, *, timeout: Timeout | None = None
     ) -> types.OauthClient:
@@ -1024,7 +1094,7 @@ class EnvironmentVariables:
         it again.
 
         Args:
-            update_mask: value for a variable, encrypted_value for a secret, or "*" for either. Empty replaces the value that is set. key and secret cannot be updated (IMMUTABLE_FIELD).
+            update_mask: value for a variable, encrypted_value for a secret, or "*" for either. Empty replaces the value that is set; if none is set, nothing changes and the answer is the variable as it is. To empty a variable's value, name value here and leave it empty. key and secret cannot be updated (IMMUTABLE_FIELD).
         """
         return cast(
             types.EnvironmentVariable,
@@ -1381,7 +1451,7 @@ class Identities:
     ) -> types.ListIdentitiesResponse:
         """List identities.
 
-        List the project's identities: the agents' (`managed`) and the others.
+        List the project's identities.
         """
         return cast(
             types.ListIdentitiesResponse,
@@ -1398,7 +1468,7 @@ class Identities:
     ) -> Iterator[types.Identity]:
         """List identities, one at a time. It fetches a page when it gets there.
 
-        List the project's identities: the agents' (`managed`) and the others.
+        List the project's identities.
         """
         return iterate(
             lambda page_token: self.list(
@@ -1412,7 +1482,7 @@ class Identities:
     ) -> builtins.list[types.Identity]:
         """List identities, from every page, in one list.
 
-        List the project's identities: the agents' (`managed`) and the others.
+        List the project's identities.
         """
         return list(self.list_items(project, page_size=page_size, timeout=timeout))
 
@@ -1421,9 +1491,11 @@ class Identities:
     ) -> types.AccessIdentity:
         """Create an identity.
 
-        CreateIdentity makes an identity in the project that is not an agent's:
-        it owns no machine or sessions. Use ManagedIdentityService's
-        CreateManagedIdentity for an agent.
+        CreateIdentity makes an identity in the project. It may use nothing
+        until its access says so: to let it call this API, allow it the
+        project's credential of the provider `teleonomy`. A machine runs as it
+        when CreateMachine names it in `identity`; a machine created without
+        one gets a new identity of its own.
         """
         return cast(
             types.AccessIdentity,
@@ -1435,7 +1507,7 @@ class Identities:
     def get(self, project: str, identity: str, *, timeout: Timeout | None = None) -> types.Identity:
         """Get an identity.
 
-        Read an identity of the project, an agent's or another.
+        Read an identity of the project.
         """
         return cast(
             types.Identity,
@@ -1446,12 +1518,15 @@ class Identities:
             ),
         )
 
-    def delete_managed(
-        self, project: str, identity: str, *, timeout: Timeout | None = None
-    ) -> types.Empty:
-        """Delete an agent's identity.
+    def delete(self, project: str, identity: str, *, timeout: Timeout | None = None) -> types.Empty:
+        """Delete an identity.
 
-        Disable an agent's identity and delete its machine, volume and sessions.
+        Disable the identity, as `:disable` does, and delete its sessions, its
+        Agent Config and its channels. An identity that a machine uses, deleted
+        or not, is FAILED_PRECONDITION: expunge that machine first. No volume
+        is deleted. The
+        identity is still listed afterwards, with its `disable_time`; deleting
+        it again is NOT_FOUND.
         """
         return cast(
             types.Empty,
@@ -1497,7 +1572,7 @@ class Identities:
         ETAG_MISMATCH) unless the active access still has it.
 
         Args:
-            update_mask: Only "statements" may be updated; empty or unset means all.
+            update_mask: Only "statements" may be updated. Empty or unset replaces the statements with those that are set; if none is set, nothing changes and the answer is the access as it is. To remove every statement, name statements here and leave it empty.
         """
         return cast(
             types.Access,
@@ -1523,431 +1598,6 @@ class Identities:
             self._http.request(
                 "POST",
                 f"/v1/projects/{segment(project)}/identities/{segment(identity)}:disable",
-                timeout=timeout,
-            ),
-        )
-
-    def create_managed(self, project: str, *, timeout: Timeout | None = None) -> types.Identity:
-        """Create an agent's identity.
-
-        Create an identity for an agent in the project: it can own a machine, a
-        volume and sessions.
-        """
-        return cast(
-            types.Identity,
-            self._http.request(
-                "POST", f"/v1/projects/{segment(project)}/identities:createManaged", timeout=timeout
-            ),
-        )
-
-
-class AgentConfig:
-    def __init__(self, http: Http) -> None:
-        self._http = http
-
-    def get(
-        self, project: str, identity: str, *, timeout: Timeout | None = None
-    ) -> types.AgentConfig:
-        """Get an agent's config.
-
-        Alpha. Requires an enabled deployment.
-
-        GetAgentConfig answers the identity's config, empty when none was set.
-        """
-        return cast(
-            types.AgentConfig,
-            self._http.request(
-                "GET",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/agentConfig",
-                timeout=timeout,
-            ),
-        )
-
-    def update(
-        self,
-        project: str,
-        identity: str,
-        body: types.AgentConfig,
-        *,
-        update_mask: str | None = None,
-        timeout: Timeout | None = None,
-    ) -> types.AgentConfig:
-        """Update an agent's config.
-
-        Alpha. Requires an enabled deployment.
-
-        UpdateAgentConfig changes the fields in `update_mask`, or without one
-        every field. Every skill it names must be a skill of the project, and a
-        pinned revision one of that skill's.
-
-        Args:
-            update_mask: Of `instructions`, `skills`, `mcp_servers`, `claude_settings` and `codex_config`, or `*`.
-        """
-        return cast(
-            types.AgentConfig,
-            self._http.request(
-                "PATCH",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/agentConfig",
-                body=body,
-                query={"updateMask": update_mask},
-                timeout=timeout,
-            ),
-        )
-
-
-class Sessions:
-    def __init__(self, http: Http) -> None:
-        self._http = http
-
-    def list(
-        self,
-        project: str,
-        identity: str,
-        *,
-        page_size: int | None = None,
-        page_token: str | None = None,
-        timeout: Timeout | None = None,
-    ) -> types.ListSessionsResponse:
-        """List sessions.
-
-        ListSessions lists the managed identity's sessions.
-        """
-        return cast(
-            types.ListSessionsResponse,
-            self._http.request(
-                "GET",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions",
-                query={"pageSize": page_size, "pageToken": page_token},
-                timeout=timeout,
-            ),
-        )
-
-    def list_items(
-        self,
-        project: str,
-        identity: str,
-        *,
-        page_size: int | None = None,
-        timeout: Timeout | None = None,
-    ) -> Iterator[types.Session]:
-        """List sessions, one at a time. It fetches a page when it gets there.
-
-        ListSessions lists the managed identity's sessions.
-        """
-        return iterate(
-            lambda page_token: self.list(
-                project, identity, page_size=page_size, timeout=timeout, page_token=page_token
-            ),
-            "sessions",
-        )
-
-    def list_all(
-        self,
-        project: str,
-        identity: str,
-        *,
-        page_size: int | None = None,
-        timeout: Timeout | None = None,
-    ) -> builtins.list[types.Session]:
-        """List sessions, from every page, in one list.
-
-        ListSessions lists the managed identity's sessions.
-        """
-        return list(self.list_items(project, identity, page_size=page_size, timeout=timeout))
-
-    def get(
-        self, project: str, identity: str, session: str, *, timeout: Timeout | None = None
-    ) -> types.Session:
-        """Get a session.
-
-        GetSession reads one session: its harness, whether it is running, and who
-        holds it.
-        """
-        return cast(
-            types.Session,
-            self._http.request(
-                "GET",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}",
-                timeout=timeout,
-            ),
-        )
-
-    def update(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        body: types.Session,
-        *,
-        update_mask: str | None = None,
-        timeout: Timeout | None = None,
-    ) -> types.Session:
-        """Update a session.
-
-        UpdateSession changes `title`, and `whenHeld`: what an input does while a
-        person holds the session, `wait` or, for codex only, `inject`.
-
-        Args:
-            update_mask: Comma-separated field paths in lowerCamelCase (for example, `user.displayName,photo`).
-        """
-        return cast(
-            types.Session,
-            self._http.request(
-                "PATCH",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}",
-                body=body,
-                query={"updateMask": update_mask},
-                timeout=timeout,
-            ),
-        )
-
-    def list_records(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        *,
-        page_size: int | None = None,
-        page_token: str | None = None,
-        timeout: Timeout | None = None,
-    ) -> types.ListRecordsResponse:
-        """List a session's records.
-
-        ListRecords lists the messages of the session's conversation that the
-        machine could read, those of a person at the machine's console included.
-        """
-        return cast(
-            types.ListRecordsResponse,
-            self._http.request(
-                "GET",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}/records",
-                query={"pageSize": page_size, "pageToken": page_token},
-                timeout=timeout,
-            ),
-        )
-
-    def list_records_items(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        *,
-        page_size: int | None = None,
-        timeout: Timeout | None = None,
-    ) -> Iterator[types.Record]:
-        """List a session's records, one at a time. It fetches a page when it gets there.
-
-        ListRecords lists the messages of the session's conversation that the
-        machine could read, those of a person at the machine's console included.
-        """
-        return iterate(
-            lambda page_token: self.list_records(
-                project,
-                identity,
-                session,
-                page_size=page_size,
-                timeout=timeout,
-                page_token=page_token,
-            ),
-            "records",
-        )
-
-    def list_records_all(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        *,
-        page_size: int | None = None,
-        timeout: Timeout | None = None,
-    ) -> builtins.list[types.Record]:
-        """List a session's records, from every page, in one list.
-
-        ListRecords lists the messages of the session's conversation that the
-        machine could read, those of a person at the machine's console included.
-        """
-        return list(
-            self.list_records_items(
-                project, identity, session, page_size=page_size, timeout=timeout
-            )
-        )
-
-    def get_record(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        record: str,
-        *,
-        timeout: Timeout | None = None,
-    ) -> types.Record:
-        """Get a record.
-
-        GetRecord reads one message of the session's conversation.
-        """
-        return cast(
-            types.Record,
-            self._http.request(
-                "GET",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}/records/{segment(record)}",
-                timeout=timeout,
-            ),
-        )
-
-    def list_turns(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        *,
-        page_size: int | None = None,
-        page_token: str | None = None,
-        timeout: Timeout | None = None,
-    ) -> types.ListTurnsResponse:
-        """List a session's turns.
-
-        ListTurns lists the session's turns: the inputs sent to it and what each
-        did.
-        """
-        return cast(
-            types.ListTurnsResponse,
-            self._http.request(
-                "GET",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}/turns",
-                query={"pageSize": page_size, "pageToken": page_token},
-                timeout=timeout,
-            ),
-        )
-
-    def list_turns_items(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        *,
-        page_size: int | None = None,
-        timeout: Timeout | None = None,
-    ) -> Iterator[types.Turn]:
-        """List a session's turns, one at a time. It fetches a page when it gets there.
-
-        ListTurns lists the session's turns: the inputs sent to it and what each
-        did.
-        """
-        return iterate(
-            lambda page_token: self.list_turns(
-                project,
-                identity,
-                session,
-                page_size=page_size,
-                timeout=timeout,
-                page_token=page_token,
-            ),
-            "turns",
-        )
-
-    def list_turns_all(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        *,
-        page_size: int | None = None,
-        timeout: Timeout | None = None,
-    ) -> builtins.list[types.Turn]:
-        """List a session's turns, from every page, in one list.
-
-        ListTurns lists the session's turns: the inputs sent to it and what each
-        did.
-        """
-        return list(
-            self.list_turns_items(project, identity, session, page_size=page_size, timeout=timeout)
-        )
-
-    def get_turn(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        turn: str,
-        *,
-        timeout: Timeout | None = None,
-    ) -> types.Turn:
-        """Get a turn.
-
-        GetTurn reads one turn: its input, its state and its output.
-        """
-        return cast(
-            types.Turn,
-            self._http.request(
-                "GET",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}/turns/{segment(turn)}",
-                timeout=timeout,
-            ),
-        )
-
-    def cancel_turn(
-        self,
-        project: str,
-        identity: str,
-        session: str,
-        body: types.CancelTurnRequest,
-        *,
-        timeout: Timeout | None = None,
-    ) -> types.CancelTurnResponse:
-        """Cancel a turn.
-
-        CancelTurn cancels a turn that has not started, or asks the machine to stop
-        one that is running. What the turn already did stays done.
-        """
-        return cast(
-            types.CancelTurnResponse,
-            self._http.request(
-                "POST",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}:cancelTurn",
-                body=body,
-                timeout=timeout,
-            ),
-        )
-
-    def take_session(
-        self, project: str, identity: str, session: str, *, timeout: Timeout | None = None
-    ) -> types.Session:
-        """Take a session.
-
-        TakeSession asks the machine that holds the session to end the process,
-        so that the inputs sent to it can run; the answer can come while the
-        session is still held. A session that no one holds is
-        FAILED_PRECONDITION. Ask the person first.
-        """
-        return cast(
-            types.Session,
-            self._http.request(
-                "POST",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions/{segment(session)}:take",
-                timeout=timeout,
-            ),
-        )
-
-    def send_message(
-        self,
-        project: str,
-        identity: str,
-        body: types.SendMessageRequest,
-        *,
-        timeout: Timeout | None = None,
-    ) -> types.SendMessageResponse:
-        """Send a message.
-
-        SendMessage queues `text` as a turn of `session`, or of a new session
-        without one. It answers with the session and `inputId`, the turn to read
-        with GetTurn.
-        """
-        return cast(
-            types.SendMessageResponse,
-            self._http.request(
-                "POST",
-                f"/v1/projects/{segment(project)}/identities/{segment(identity)}/sessions:sendMessage",
-                body=body,
                 timeout=timeout,
             ),
         )
@@ -2042,17 +1692,20 @@ class Machines:
         """Create a machine.
 
         CreateMachine makes a machine that boots from `boot_volume`: a new
-        volume, made with the machine and removed with it, or a volume of the
-        project that no other machine boots from, which is kept when the machine
-        is removed. The answer comes at once, with `STATE_CREATING`; read the
+        volume, made with the machine, or a volume of the project that no other
+        machine boots from. The volume is kept when the machine is removed,
+        unless its `auto_delete` is true, which `boot_volume.auto_delete` sets
+        on a new one. The answer comes at once, with `STATE_CREATING`; read the
         machine until it is `STATE_RUNNING`.
 
-        With `identity`, the machine runs as that identity. A managed identity
-        has one machine, deleted or not: a second is ALREADY_EXISTS. Its volume
-        is kept when the machine is removed, and the identity's next machine
-        boots from it: the control API sets `boot_volume.volume` to it, so
-        `boot_volume` is then left out, or names that volume. An identity
-        without one gets a new volume.
+        Without `identity`, the machine gets a new identity of its own, which
+        may call this API and is disabled when the machine is removed. With
+        `identity`, the machine runs as that identity of the project, whose
+        access is not changed; a disabled one is FAILED_PRECONDITION. Such an
+        identity has one machine, deleted or not: a second is ALREADY_EXISTS.
+        It outlives the machine. Its next machine boots from the volume that
+        `boot_volume` says, as any machine does: to go on with the files of the
+        machine before, name that machine's volume in `boot_volume.volume`.
 
         Where plans are sold, so is an organization whose creator has none
         (GetBilling).
@@ -2089,9 +1742,10 @@ class Machines:
         configured). Until then UndeleteMachine brings it back, and
         ExpungeMachine removes it at once. Its display name is free at once. At
         `purge_time` the machine is removed for good, with its boot volume when
-        that was made with it, and the identity of a machine without a managed
-        identity is disabled. A volume given in `boot_volume.volume` is kept,
-        and so is a managed identity's, for that identity's next machine. A machine with another change in progress
+        the volume's `auto_delete` is true, and the identity that was made with
+        it is disabled, and its sessions, Agent Config and channels deleted. Any
+        other boot volume is kept, as a volume of the project that no machine
+        has, and so is an identity given in `identity`. A machine with another change in progress
         is waited for, up to 20 seconds, and is ABORTED past that. A deleted
         machine is NOT_FOUND.
         """
@@ -2272,7 +1926,7 @@ class Machines:
 
         Only a running machine answers: any other state is FAILED_PRECONDITION,
         and a suspended machine is not woken. A deleted machine is NOT_FOUND. A
-        machine whose guest or pod started before this method existed is
+        machine that started before this method existed is
         FAILED_PRECONDITION too: stop and start it. A guest that does not answer
         in 5 seconds is UNAVAILABLE.
 
@@ -2402,36 +2056,13 @@ class Machines:
             ),
         )
 
-    def enable_machine_agent(
-        self, project: str, machine: str, *, timeout: Timeout | None = None
-    ) -> types.Machine:
-        """Make a machine's agent managed.
-
-        EnableMachineAgent makes the identity that the machine already runs as
-        a managed one, so that it has sessions and can have channels. The
-        machine runs on, and what its access says stays; the agent may also call
-        this API from then on. The identity and the boot volume are then kept
-        when the machine is removed, until the identity is deleted. A machine
-        whose identity is managed is answered as it is. A deleted machine, and
-        one without an identity, is FAILED_PRECONDITION. An agent may not call
-        it.
-        """
-        return cast(
-            types.Machine,
-            self._http.request(
-                "POST",
-                f"/v1/projects/{segment(project)}/machines/{segment(machine)}:enableAgent",
-                timeout=timeout,
-            ),
-        )
-
     def expunge(self, project: str, machine: str, *, timeout: Timeout | None = None) -> types.Empty:
         """Expunge a machine.
 
         ExpungeMachine removes the machine, deleted or not, for good, as the
         purge at `purge_time` would, without waiting for it: its boot volume
-        goes too when it was made with the machine, and the identity of a
-        machine without a managed identity is disabled. Nothing brings it back. The machine is `STATE_DELETING` until it is gone. A
+        goes too when the volume's `auto_delete` is true, and so does the
+        identity that was made with it. Nothing brings it back. The machine is `STATE_DELETING` until it is gone. A
         machine with another change in progress is waited for, up to 20
         seconds, and is ABORTED past that; one being removed already is a
         success.
@@ -2600,8 +2231,7 @@ class Machines:
         """Undelete a machine.
 
         UndeleteMachine brings back a deleted machine before its `purge_time`,
-        stopped, with its boot volume and, for a machine without a managed identity, its
-        identity: start it to run it. A machine that is not deleted is
+        stopped, with its boot volume and its identity: start it to run it. A machine that is not deleted is
         ALREADY_EXISTS, as is one whose display name another machine of the
         project took since; rename or delete that one.
         """
@@ -2661,6 +2291,413 @@ class Machines:
         )
 
 
+class AgentConfig:
+    def __init__(self, http: Http) -> None:
+        self._http = http
+
+    def get(
+        self, project: str, machine: str, *, timeout: Timeout | None = None
+    ) -> types.AgentConfig:
+        """Get an agent's config.
+
+        Alpha. Requires an enabled deployment.
+
+        GetAgentConfig answers the machine's config, empty when none was set.
+        """
+        return cast(
+            types.AgentConfig,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/agentConfig",
+                timeout=timeout,
+            ),
+        )
+
+    def update(
+        self,
+        project: str,
+        machine: str,
+        body: types.AgentConfig,
+        *,
+        update_mask: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> types.AgentConfig:
+        """Update an agent's config.
+
+        Alpha. Requires an enabled deployment.
+
+        UpdateAgentConfig changes the fields in `update_mask`, or without one
+        every field. Every skill it names must be a skill of the project, and a
+        pinned revision one of that skill's.
+
+        Args:
+            update_mask: Of `instructions`, `skills`, `mcp_servers`, `claude_settings` and `codex_config`, or `*`.
+        """
+        return cast(
+            types.AgentConfig,
+            self._http.request(
+                "PATCH",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/agentConfig",
+                body=body,
+                query={"updateMask": update_mask},
+                timeout=timeout,
+            ),
+        )
+
+
+class Sessions:
+    def __init__(self, http: Http) -> None:
+        self._http = http
+
+    def list(
+        self,
+        project: str,
+        machine: str,
+        *,
+        page_size: int | None = None,
+        page_token: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> types.ListSessionsResponse:
+        """List sessions.
+
+        ListSessions lists the machine's sessions. They are kept with the
+        machine's identity, and go when that identity is deleted.
+        """
+        return cast(
+            types.ListSessionsResponse,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions",
+                query={"pageSize": page_size, "pageToken": page_token},
+                timeout=timeout,
+            ),
+        )
+
+    def list_items(
+        self,
+        project: str,
+        machine: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> Iterator[types.Session]:
+        """List sessions, one at a time. It fetches a page when it gets there.
+
+        ListSessions lists the machine's sessions. They are kept with the
+        machine's identity, and go when that identity is deleted.
+        """
+        return iterate(
+            lambda page_token: self.list(
+                project, machine, page_size=page_size, timeout=timeout, page_token=page_token
+            ),
+            "sessions",
+        )
+
+    def list_all(
+        self,
+        project: str,
+        machine: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> builtins.list[types.Session]:
+        """List sessions, from every page, in one list.
+
+        ListSessions lists the machine's sessions. They are kept with the
+        machine's identity, and go when that identity is deleted.
+        """
+        return list(self.list_items(project, machine, page_size=page_size, timeout=timeout))
+
+    def get(
+        self, project: str, machine: str, session: str, *, timeout: Timeout | None = None
+    ) -> types.Session:
+        """Get a session.
+
+        GetSession reads one session: its harness, whether it is running, and who
+        holds it.
+        """
+        return cast(
+            types.Session,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}",
+                timeout=timeout,
+            ),
+        )
+
+    def update(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        body: types.Session,
+        *,
+        update_mask: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> types.Session:
+        """Update a session.
+
+        UpdateSession changes `title`, and `whenHeld`: what an input does while a
+        person holds the session, `wait` or, for codex only, `inject`.
+
+        Args:
+            update_mask: Comma-separated field paths in lowerCamelCase (for example, `user.displayName,photo`).
+        """
+        return cast(
+            types.Session,
+            self._http.request(
+                "PATCH",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}",
+                body=body,
+                query={"updateMask": update_mask},
+                timeout=timeout,
+            ),
+        )
+
+    def list_records(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        *,
+        page_size: int | None = None,
+        page_token: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> types.ListRecordsResponse:
+        """List a session's records.
+
+        ListRecords lists the messages of the session's conversation that the
+        machine could read, those of a person at the machine's console included.
+        """
+        return cast(
+            types.ListRecordsResponse,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}/records",
+                query={"pageSize": page_size, "pageToken": page_token},
+                timeout=timeout,
+            ),
+        )
+
+    def list_records_items(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> Iterator[types.Record]:
+        """List a session's records, one at a time. It fetches a page when it gets there.
+
+        ListRecords lists the messages of the session's conversation that the
+        machine could read, those of a person at the machine's console included.
+        """
+        return iterate(
+            lambda page_token: self.list_records(
+                project,
+                machine,
+                session,
+                page_size=page_size,
+                timeout=timeout,
+                page_token=page_token,
+            ),
+            "records",
+        )
+
+    def list_records_all(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> builtins.list[types.Record]:
+        """List a session's records, from every page, in one list.
+
+        ListRecords lists the messages of the session's conversation that the
+        machine could read, those of a person at the machine's console included.
+        """
+        return list(
+            self.list_records_items(project, machine, session, page_size=page_size, timeout=timeout)
+        )
+
+    def get_record(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        record: str,
+        *,
+        timeout: Timeout | None = None,
+    ) -> types.Record:
+        """Get a record.
+
+        GetRecord reads one message of the session's conversation.
+        """
+        return cast(
+            types.Record,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}/records/{segment(record)}",
+                timeout=timeout,
+            ),
+        )
+
+    def list_turns(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        *,
+        page_size: int | None = None,
+        page_token: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> types.ListTurnsResponse:
+        """List a session's turns.
+
+        ListTurns lists the session's turns: the inputs sent to it and what each
+        did.
+        """
+        return cast(
+            types.ListTurnsResponse,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}/turns",
+                query={"pageSize": page_size, "pageToken": page_token},
+                timeout=timeout,
+            ),
+        )
+
+    def list_turns_items(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> Iterator[types.Turn]:
+        """List a session's turns, one at a time. It fetches a page when it gets there.
+
+        ListTurns lists the session's turns: the inputs sent to it and what each
+        did.
+        """
+        return iterate(
+            lambda page_token: self.list_turns(
+                project,
+                machine,
+                session,
+                page_size=page_size,
+                timeout=timeout,
+                page_token=page_token,
+            ),
+            "turns",
+        )
+
+    def list_turns_all(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        *,
+        page_size: int | None = None,
+        timeout: Timeout | None = None,
+    ) -> builtins.list[types.Turn]:
+        """List a session's turns, from every page, in one list.
+
+        ListTurns lists the session's turns: the inputs sent to it and what each
+        did.
+        """
+        return list(
+            self.list_turns_items(project, machine, session, page_size=page_size, timeout=timeout)
+        )
+
+    def get_turn(
+        self, project: str, machine: str, session: str, turn: str, *, timeout: Timeout | None = None
+    ) -> types.Turn:
+        """Get a turn.
+
+        GetTurn reads one turn: its input, its state and its output.
+        """
+        return cast(
+            types.Turn,
+            self._http.request(
+                "GET",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}/turns/{segment(turn)}",
+                timeout=timeout,
+            ),
+        )
+
+    def cancel_turn(
+        self,
+        project: str,
+        machine: str,
+        session: str,
+        body: types.CancelTurnRequest,
+        *,
+        timeout: Timeout | None = None,
+    ) -> types.CancelTurnResponse:
+        """Cancel a turn.
+
+        CancelTurn cancels a turn that has not started, or asks the machine to stop
+        one that is running. What the turn already did stays done.
+        """
+        return cast(
+            types.CancelTurnResponse,
+            self._http.request(
+                "POST",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}:cancelTurn",
+                body=body,
+                timeout=timeout,
+            ),
+        )
+
+    def take_session(
+        self, project: str, machine: str, session: str, *, timeout: Timeout | None = None
+    ) -> types.Session:
+        """Take a session.
+
+        TakeSession asks the machine that holds the session to end the process,
+        so that the inputs sent to it can run; the answer can come while the
+        session is still held. A session that no one holds is
+        FAILED_PRECONDITION. Ask the person first.
+        """
+        return cast(
+            types.Session,
+            self._http.request(
+                "POST",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions/{segment(session)}:take",
+                timeout=timeout,
+            ),
+        )
+
+    def send_message(
+        self,
+        project: str,
+        machine: str,
+        body: types.SendMessageRequest,
+        *,
+        timeout: Timeout | None = None,
+    ) -> types.SendMessageResponse:
+        """Send a message.
+
+        SendMessage queues `text` as a turn of `session`, or of a new session
+        without one. It answers with the session and `inputId`, the turn to read
+        with GetTurn.
+        """
+        return cast(
+            types.SendMessageResponse,
+            self._http.request(
+                "POST",
+                f"/v1/projects/{segment(project)}/machines/{segment(machine)}/sessions:sendMessage",
+                body=body,
+                timeout=timeout,
+            ),
+        )
+
+
 class NetworkPolicy:
     def __init__(self, http: Http) -> None:
         self._http = http
@@ -2696,7 +2733,7 @@ class NetworkPolicy:
         error's metadata has the rule's priority.
 
         Args:
-            update_mask: rules, dns_allowed_hosts or "*". Empty is the fields that the policy has, and rules if it has none of them.
+            update_mask: rules, dns_allowed_hosts or "*". Empty is the fields that the policy has; if it has none of them, nothing changes and the answer is the policy as it is. To remove every rule, name rules here and leave it empty.
         """
         return cast(
             types.NetworkPolicy,
@@ -3177,8 +3214,7 @@ class Volumes:
 
         DeleteVolume removes the volume and its files for good. A volume a
         machine, deleted or not, boots from or has attached is
-        FAILED_PRECONDITION: expunge the machine or detach the volume first. A managed identity's volume may be deleted once its
-        machine is gone; the identity's next machine then gets a new one.
+        FAILED_PRECONDITION: expunge the machine or detach the volume first.
         """
         return cast(
             types.Empty,
@@ -3201,8 +3237,12 @@ class Volumes:
     ) -> types.Volume:
         """Update a volume.
 
-        UpdateVolume changes `display_name` or `size_bytes`, one of them in a
-        request (INVALID_ARGUMENT for both). The volume grows, never shrinks
+        UpdateVolume changes `display_name`, `size_bytes` or `auto_delete`, one
+        of them in a request (INVALID_ARGUMENT for more). `auto_delete` changes
+        at once, whatever has the volume. While the machine that boots from the
+        volume is being removed for good, false keeps the volume if it is set
+        before the removal reaches the volume's disk; set after that, the
+        request is still answered and the volume goes. The volume grows, never shrinks
         (INVALID_ARGUMENT), while no machine has it or its machine is
         `STATE_RUNNING` or `STATE_STOPPED` (FAILED_PRECONDITION otherwise). It
         answers with the new size. A running machine goes on, and its guest grows
@@ -3212,7 +3252,7 @@ class Volumes:
         Output-only fields are ignored.
 
         Args:
-            update_mask: The fields to change: `display_name` or `size_bytes`. Omitted: the fields set in `volume`.
+            update_mask: The fields to change: `display_name`, `size_bytes` or `auto_delete`. Omitted: the fields set in `volume`.
         """
         return cast(
             types.Volume,
@@ -3421,6 +3461,7 @@ class Providers:
         how to authenticate to each.
 
         Args:
+            page_size: (OPTIONAL) A page may hold fewer providers than this, or none: the list ends when `next_page_token` is empty.
             filter: (OPTIONAL) Lists only the providers whose ID or display name contains this text, in any case. It is text only: no field names or operators of https://google.aip.dev/160.
         """
         return cast(
@@ -3446,6 +3487,7 @@ class Providers:
         how to authenticate to each.
 
         Args:
+            page_size: (OPTIONAL) A page may hold fewer providers than this, or none: the list ends when `next_page_token` is empty.
             filter: (OPTIONAL) Lists only the providers whose ID or display name contains this text, in any case. It is text only: no field names or operators of https://google.aip.dev/160.
         """
         return iterate(
@@ -3468,6 +3510,7 @@ class Providers:
         how to authenticate to each.
 
         Args:
+            page_size: (OPTIONAL) A page may hold fewer providers than this, or none: the list ends when `next_page_token` is empty.
             filter: (OPTIONAL) Lists only the providers whose ID or display name contains this text, in any case. It is text only: no field names or operators of https://google.aip.dev/160.
         """
         return list(self.list_items(page_size=page_size, filter=filter, timeout=timeout))
@@ -3485,9 +3528,9 @@ class Resources:
         self.environment_variables = EnvironmentVariables(http)
         self.functions = Functions(http)
         self.identities = Identities(http)
+        self.machines = Machines(http)
         self.agent_config = AgentConfig(http)
         self.sessions = Sessions(http)
-        self.machines = Machines(http)
         self.network_policy = NetworkPolicy(http)
         self.skills = Skills(http)
         self.ssh_keys = SshKeys(http)

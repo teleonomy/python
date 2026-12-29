@@ -32,7 +32,7 @@ SERVICES = {
     "Credential": "credentials",
     "EnvironmentVariable": "environment_variables",
     "Identity": "identities",
-    "ManagedIdentity": "identities",
+    "ProjectIdentity": "identities",
     "Machine": "machines",
     "NetworkPolicy": "network_policy",
     "Organization": "organizations",
@@ -52,8 +52,7 @@ METHODS = {
     "CallFunction": "call",
     "InvokeFunction": "invoke",
     "GetIdentity": "get",
-    "CreateManagedIdentity": "create_managed",
-    "DeleteManagedIdentity": "delete_managed",
+    "DeleteIdentity": "delete",
 }
 STANDARD = ("Get List Create Update Delete Start Stop Wake Suspend Expunge Undelete Revoke").split()
 # Two packages have an Identity. identities.get and list return the directory's,

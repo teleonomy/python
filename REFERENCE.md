@@ -1,6 +1,6 @@
 # Teleonomy Python reference
 
-OpenAPI SHA-256: `cd2f4eb6131eb2244fdc4e920ca9c92088a954e2e7ddf1761c177622f8679e58`
+OpenAPI SHA-256: `7267f8695720f4ad0004aa487c6c8f0a9f9cf6706ef623bf53c491b8c451a4d0`
 
 `Teleonomy` and `AsyncTeleonomy` have the same methods. `AsyncTeleonomy` returns awaitables, and async iterators from the methods that iterate. Pass path IDs in order, then the JSON body when shown. The arguments after `*` are keywords, and every method also takes `timeout`. Result types are in `teleonomy.types`. Errors are `TeleonomyError`, or `ValueError` for an argument that is not a resource ID.
 
@@ -40,6 +40,9 @@ OpenAPI SHA-256: `cd2f4eb6131eb2244fdc4e920ca9c92088a954e2e7ddf1761c177622f8679e
 | `credentials.create(project, body: Credential)` | `POST /v1/projects/{project}/credentials` | `Credential` | `teleonomy.credentials.v1.CredentialService.CreateCredential` |
 | `credentials.get(project, credential)` | `GET /v1/projects/{project}/credentials/{credential}` | `Credential` | `teleonomy.credentials.v1.CredentialService.GetCredential` |
 | `credentials.update(project, credential, body: Credential, *, update_mask=None)` | `PATCH /v1/projects/{project}/credentials/{credential}` | `Credential` | `teleonomy.credentials.v1.CredentialService.UpdateCredential` |
+| `credentials.list_events(project, credential, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/credentials/{credential}/events` | `ListEventsResponse` | `teleonomy.credentials.v1.CredentialService.ListEvents` |
+| `credentials.list_events_items(project, credential, *, page_size=None)` | Paginated helper | Iterator of events | |
+| `credentials.list_events_all(project, credential, *, page_size=None)` | Paginated helper | List of all events | |
 | `credentials.get_oauth_client(project, credential)` | `GET /v1/projects/{project}/credentials/{credential}/oauthClient` | `OauthClient` | `teleonomy.credentials.v1.CredentialService.GetOauthClient` |
 | `credentials.update_oauth_client(project, credential, body: OauthClient, *, update_mask=None)` | `PATCH /v1/projects/{project}/credentials/{credential}/oauthClient` | `OauthClient` | `teleonomy.credentials.v1.CredentialService.UpdateOauthClient` |
 | `credentials.get_oauth_flow(project, credential, oauth_flow)` | `GET /v1/projects/{project}/credentials/{credential}/oauthFlows/{oauthFlow}` | `OauthFlow` | `teleonomy.credentials.v1.CredentialService.GetOauthFlow` |
@@ -73,34 +76,15 @@ OpenAPI SHA-256: `cd2f4eb6131eb2244fdc4e920ca9c92088a954e2e7ddf1761c177622f8679e
 | `functions.wait_run(project, function, run, body: WaitRunRequest)` | `POST /v1/projects/{project}/functions/{function}/runs/{run}:wait` | `Run` | `teleonomy.functions.v1.FunctionsService.WaitRun` (alpha) |
 | `functions.call(project, function, body: CallFunctionRequest)` | `POST /v1/projects/{project}/functions/{function}:call` | `Run` | `teleonomy.functions.v1.FunctionsService.CallFunction` (alpha) |
 | `functions.invoke(project, function, body: InvokeFunctionRequest)` | `POST /v1/projects/{project}/functions/{function}:invoke` | `Run` | `teleonomy.functions.v1.FunctionsService.InvokeFunction` (alpha) |
-| `identities.list(project, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/identities` | `ListIdentitiesResponse` | `teleonomy.directory.v1.ManagedIdentityService.ListIdentities` |
+| `identities.list(project, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/identities` | `ListIdentitiesResponse` | `teleonomy.directory.v1.ProjectIdentityService.ListIdentities` |
 | `identities.list_items(project, *, page_size=None)` | Paginated helper | Iterator of identities | |
 | `identities.list_all(project, *, page_size=None)` | Paginated helper | List of all identities | |
 | `identities.create(project, body: AccessIdentity)` | `POST /v1/projects/{project}/identities` | `AccessIdentity` | `teleonomy.identities.v1.IdentityService.CreateIdentity` |
-| `identities.get(project, identity)` | `GET /v1/projects/{project}/identities/{identity}` | `Identity` | `teleonomy.directory.v1.ManagedIdentityService.GetIdentity` |
-| `identities.delete_managed(project, identity)` | `DELETE /v1/projects/{project}/identities/{identity}` | `Empty` | `teleonomy.directory.v1.ManagedIdentityService.DeleteManagedIdentity` |
+| `identities.get(project, identity)` | `GET /v1/projects/{project}/identities/{identity}` | `Identity` | `teleonomy.directory.v1.ProjectIdentityService.GetIdentity` |
+| `identities.delete(project, identity)` | `DELETE /v1/projects/{project}/identities/{identity}` | `Empty` | `teleonomy.directory.v1.ProjectIdentityService.DeleteIdentity` |
 | `identities.get_access(project, identity)` | `GET /v1/projects/{project}/identities/{identity}/access` | `Access` | `teleonomy.identities.v1.IdentityService.GetAccess` |
 | `identities.update_access(project, identity, body: Access, *, update_mask=None)` | `PATCH /v1/projects/{project}/identities/{identity}/access` | `Access` | `teleonomy.identities.v1.IdentityService.UpdateAccess` |
-| `agent_config.get(project, identity)` | `GET /v1/projects/{project}/identities/{identity}/agentConfig` | `AgentConfig` | `teleonomy.agents.v1.AgentConfigService.GetAgentConfig` (alpha) |
-| `agent_config.update(project, identity, body: AgentConfig, *, update_mask=None)` | `PATCH /v1/projects/{project}/identities/{identity}/agentConfig` | `AgentConfig` | `teleonomy.agents.v1.AgentConfigService.UpdateAgentConfig` (alpha) |
-| `sessions.list(project, identity, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/identities/{identity}/sessions` | `ListSessionsResponse` | `teleonomy.sessions.v1.SessionService.ListSessions` |
-| `sessions.list_items(project, identity, *, page_size=None)` | Paginated helper | Iterator of sessions | |
-| `sessions.list_all(project, identity, *, page_size=None)` | Paginated helper | List of all sessions | |
-| `sessions.get(project, identity, session)` | `GET /v1/projects/{project}/identities/{identity}/sessions/{session}` | `Session` | `teleonomy.sessions.v1.SessionService.GetSession` |
-| `sessions.update(project, identity, session, body: Session, *, update_mask=None)` | `PATCH /v1/projects/{project}/identities/{identity}/sessions/{session}` | `Session` | `teleonomy.sessions.v1.SessionService.UpdateSession` |
-| `sessions.list_records(project, identity, session, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/identities/{identity}/sessions/{session}/records` | `ListRecordsResponse` | `teleonomy.sessions.v1.SessionService.ListRecords` |
-| `sessions.list_records_items(project, identity, session, *, page_size=None)` | Paginated helper | Iterator of records | |
-| `sessions.list_records_all(project, identity, session, *, page_size=None)` | Paginated helper | List of all records | |
-| `sessions.get_record(project, identity, session, record)` | `GET /v1/projects/{project}/identities/{identity}/sessions/{session}/records/{record}` | `Record` | `teleonomy.sessions.v1.SessionService.GetRecord` |
-| `sessions.list_turns(project, identity, session, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/identities/{identity}/sessions/{session}/turns` | `ListTurnsResponse` | `teleonomy.sessions.v1.SessionService.ListTurns` |
-| `sessions.list_turns_items(project, identity, session, *, page_size=None)` | Paginated helper | Iterator of turns | |
-| `sessions.list_turns_all(project, identity, session, *, page_size=None)` | Paginated helper | List of all turns | |
-| `sessions.get_turn(project, identity, session, turn)` | `GET /v1/projects/{project}/identities/{identity}/sessions/{session}/turns/{turn}` | `Turn` | `teleonomy.sessions.v1.SessionService.GetTurn` |
-| `sessions.cancel_turn(project, identity, session, body: CancelTurnRequest)` | `POST /v1/projects/{project}/identities/{identity}/sessions/{session}:cancelTurn` | `CancelTurnResponse` | `teleonomy.sessions.v1.SessionService.CancelTurn` |
-| `sessions.take_session(project, identity, session)` | `POST /v1/projects/{project}/identities/{identity}/sessions/{session}:take` | `Session` | `teleonomy.sessions.v1.SessionService.TakeSession` |
-| `sessions.send_message(project, identity, body: SendMessageRequest)` | `POST /v1/projects/{project}/identities/{identity}/sessions:sendMessage` | `SendMessageResponse` | `teleonomy.sessions.v1.SessionService.SendMessage` |
 | `identities.disable_identity(project, identity)` | `POST /v1/projects/{project}/identities/{identity}:disable` | `AccessIdentity` | `teleonomy.identities.v1.IdentityService.DisableIdentity` |
-| `identities.create_managed(project)` | `POST /v1/projects/{project}/identities:createManaged` | `Identity` | `teleonomy.directory.v1.ManagedIdentityService.CreateManagedIdentity` |
 | `machines.list(project, *, page_size=None, page_token=None, show_deleted=None)` | `GET /v1/projects/{project}/machines` | `ListMachinesResponse` | `teleonomy.compute.v1.MachineService.ListMachines` |
 | `machines.list_items(project, *, page_size=None, show_deleted=None)` | Paginated helper | Iterator of machines | |
 | `machines.list_all(project, *, page_size=None, show_deleted=None)` | Paginated helper | List of all machines | |
@@ -108,15 +92,32 @@ OpenAPI SHA-256: `cd2f4eb6131eb2244fdc4e920ca9c92088a954e2e7ddf1761c177622f8679e
 | `machines.get(project, machine)` | `GET /v1/projects/{project}/machines/{machine}` | `Machine` | `teleonomy.compute.v1.MachineService.GetMachine` |
 | `machines.delete(project, machine)` | `DELETE /v1/projects/{project}/machines/{machine}` | `Machine` | `teleonomy.compute.v1.MachineService.DeleteMachine` |
 | `machines.update(project, machine, body: Machine, *, update_mask=None)` | `PATCH /v1/projects/{project}/machines/{machine}` | `Machine` | `teleonomy.compute.v1.MachineService.UpdateMachine` |
+| `agent_config.get(project, machine)` | `GET /v1/projects/{project}/machines/{machine}/agentConfig` | `AgentConfig` | `teleonomy.agents.v1.AgentConfigService.GetAgentConfig` (alpha) |
+| `agent_config.update(project, machine, body: AgentConfig, *, update_mask=None)` | `PATCH /v1/projects/{project}/machines/{machine}/agentConfig` | `AgentConfig` | `teleonomy.agents.v1.AgentConfigService.UpdateAgentConfig` (alpha) |
 | `machines.list_machine_files(project, machine, *, folder=None, page_size=None, page_token=None)` | `GET /v1/projects/{project}/machines/{machine}/files` | `ListMachineFilesResponse` | `teleonomy.compute.v1.MachineService.ListMachineFiles` |
 | `machines.list_machine_files_items(project, machine, *, folder=None, page_size=None)` | Paginated helper | Iterator of machineFiles | |
 | `machines.list_machine_files_all(project, machine, *, folder=None, page_size=None)` | Paginated helper | List of all machineFiles | |
 | `machines.list_processes(project, machine)` | `GET /v1/projects/{project}/machines/{machine}/processes` | `ListProcessesResponse` | `teleonomy.compute.v1.MachineService.ListProcesses` |
+| `sessions.list(project, machine, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/machines/{machine}/sessions` | `ListSessionsResponse` | `teleonomy.sessions.v1.SessionService.ListSessions` |
+| `sessions.list_items(project, machine, *, page_size=None)` | Paginated helper | Iterator of sessions | |
+| `sessions.list_all(project, machine, *, page_size=None)` | Paginated helper | List of all sessions | |
+| `sessions.get(project, machine, session)` | `GET /v1/projects/{project}/machines/{machine}/sessions/{session}` | `Session` | `teleonomy.sessions.v1.SessionService.GetSession` |
+| `sessions.update(project, machine, session, body: Session, *, update_mask=None)` | `PATCH /v1/projects/{project}/machines/{machine}/sessions/{session}` | `Session` | `teleonomy.sessions.v1.SessionService.UpdateSession` |
+| `sessions.list_records(project, machine, session, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/machines/{machine}/sessions/{session}/records` | `ListRecordsResponse` | `teleonomy.sessions.v1.SessionService.ListRecords` |
+| `sessions.list_records_items(project, machine, session, *, page_size=None)` | Paginated helper | Iterator of records | |
+| `sessions.list_records_all(project, machine, session, *, page_size=None)` | Paginated helper | List of all records | |
+| `sessions.get_record(project, machine, session, record)` | `GET /v1/projects/{project}/machines/{machine}/sessions/{session}/records/{record}` | `Record` | `teleonomy.sessions.v1.SessionService.GetRecord` |
+| `sessions.list_turns(project, machine, session, *, page_size=None, page_token=None)` | `GET /v1/projects/{project}/machines/{machine}/sessions/{session}/turns` | `ListTurnsResponse` | `teleonomy.sessions.v1.SessionService.ListTurns` |
+| `sessions.list_turns_items(project, machine, session, *, page_size=None)` | Paginated helper | Iterator of turns | |
+| `sessions.list_turns_all(project, machine, session, *, page_size=None)` | Paginated helper | List of all turns | |
+| `sessions.get_turn(project, machine, session, turn)` | `GET /v1/projects/{project}/machines/{machine}/sessions/{session}/turns/{turn}` | `Turn` | `teleonomy.sessions.v1.SessionService.GetTurn` |
+| `sessions.cancel_turn(project, machine, session, body: CancelTurnRequest)` | `POST /v1/projects/{project}/machines/{machine}/sessions/{session}:cancelTurn` | `CancelTurnResponse` | `teleonomy.sessions.v1.SessionService.CancelTurn` |
+| `sessions.take_session(project, machine, session)` | `POST /v1/projects/{project}/machines/{machine}/sessions/{session}:take` | `Session` | `teleonomy.sessions.v1.SessionService.TakeSession` |
+| `sessions.send_message(project, machine, body: SendMessageRequest)` | `POST /v1/projects/{project}/machines/{machine}/sessions:sendMessage` | `SendMessageResponse` | `teleonomy.sessions.v1.SessionService.SendMessage` |
 | `machines.add_machine_folder(project, machine, body: AddMachineFolderRequest)` | `POST /v1/projects/{project}/machines/{machine}:addFolder` | `AddMachineFolderResponse` | `teleonomy.compute.v1.MachineService.AddMachineFolder` |
 | `machines.attach_volume(project, machine, body: AttachVolumeRequest)` | `POST /v1/projects/{project}/machines/{machine}:attachVolume` | `Machine` | `teleonomy.compute.v1.MachineService.AttachVolume` |
 | `machines.detach_volume(project, machine, body: DetachVolumeRequest)` | `POST /v1/projects/{project}/machines/{machine}:detachVolume` | `Machine` | `teleonomy.compute.v1.MachineService.DetachVolume` |
 | `machines.download_machine_file(project, machine, *, path)` | `GET /v1/projects/{project}/machines/{machine}:downloadFile` | `DownloadMachineFileResponse` | `teleonomy.compute.v1.MachineService.DownloadMachineFile` |
-| `machines.enable_machine_agent(project, machine)` | `POST /v1/projects/{project}/machines/{machine}:enableAgent` | `Machine` | `teleonomy.compute.v1.MachineService.EnableMachineAgent` |
 | `machines.expunge(project, machine)` | `POST /v1/projects/{project}/machines/{machine}:expunge` | `Empty` | `teleonomy.compute.v1.MachineService.ExpungeMachine` |
 | `machines.generate_tunnel_ticket(project, machine, body: GenerateTunnelTicketRequest)` | `POST /v1/projects/{project}/machines/{machine}:generateTunnelTicket` | `GenerateTunnelTicketResponse` | `teleonomy.compute.v1.MachineService.GenerateTunnelTicket` |
 | `machines.query_machine_usage(project, machine, *, window=None)` | `GET /v1/projects/{project}/machines/{machine}:queryUsage` | `QueryMachineUsageResponse` | `teleonomy.compute.v1.MachineService.QueryMachineUsage` |

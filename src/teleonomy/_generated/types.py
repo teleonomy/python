@@ -31,6 +31,7 @@ __all__ = [
     "Empty",
     "EncryptionKey",
     "EnvironmentVariable",
+    "Event",
     "ExchangeLoginCodeRequest",
     "ExchangeLoginCodeResponse",
     "File",
@@ -48,6 +49,7 @@ __all__ = [
     "InvokeFunctionRequest",
     "ListCredentialsResponse",
     "ListEnvironmentVariablesResponse",
+    "ListEventsResponse",
     "ListFilesResponse",
     "ListFunctionsResponse",
     "ListIdentitiesResponse",
@@ -245,9 +247,9 @@ class AddVersionRequest(TypedDict, total=False):
 
 
 class AgentConfig(TypedDict, total=False):
-    """AgentConfig is what a managed identity's coding agents run with. Each
-    identity has its own. It holds no secret: an MCP server's secret is in
-    a credential of the project, which Broker adds to the requests.
+    """AgentConfig is what a machine's coding agents run with. Each machine has
+    its own. It holds no secret: an MCP server's secret is in a credential of
+    the project, which Broker adds to the requests.
     """
 
     name: str
@@ -296,7 +298,7 @@ class AgentConfigSkillUse(TypedDict, total=False):
     """SkillUse is one skill the agents get."""
 
     skill: Required[str]
-    """A skill of the identity's project, `projects/…/skills/…`."""
+    """A skill of the machine's project, `projects/…/skills/…`."""
     revision: str
     """(OPTIONAL) A revision of that skill; without one, each turn uses the skill's
     latest revision at the time the turn starts.
@@ -369,12 +371,11 @@ class Billing(TypedDict, total=False):
 class BootVolume(TypedDict, total=False):
     """BootVolume is where a machine's boot volume comes from: one of these.
 
-    At most one of `sizeBytes`, `volume`, `sourceSnapshot` may be set.
+    At most one of `sizeBytes`, `volume` may be set.
     """
 
     sizeBytes: str
-    """A new volume of this size in bytes, made with the machine and removed
-    with it. At least 8 GiB and at most the control API's limit, 500 GiB
+    """A new volume of this size in bytes, made with the machine. At least 8 GiB and at most the control API's limit, 500 GiB
     unless configured; INVALID_ARGUMENT otherwise, with the limit and how
     to ask for more.
 
@@ -382,15 +383,17 @@ class BootVolume(TypedDict, total=False):
     """
     volume: str
     """A volume of the machine's project that no other machine boots from,
-    deleted or not (FAILED_PRECONDITION otherwise). It is kept when the
-    machine is removed. A volume of another project is INVALID_ARGUMENT.
+    deleted or not (FAILED_PRECONDITION otherwise). Its own `auto_delete`
+    says whether it goes with the machine. A volume of another project is
+    INVALID_ARGUMENT.
     """
-    sourceSnapshot: str
-    """A new volume with the files of this snapshot of the machine's project,
-    of the snapshot's size, made with the machine and removed with it. The
-    machine gets SSH host keys of its own. The files are all there, also
-    what the snapshot's machine was signed in to. The snapshot must be
-    `STATE_READY` (FAILED_PRECONDITION otherwise).
+    autoDelete: bool | None
+    """(OPTIONAL) The new volume's `auto_delete`: whether it is deleted with the machine.
+    False if absent, so the volume is kept. With `volume` it is
+    INVALID_ARGUMENT, true or false: that volume has its own, which
+    UpdateVolume changes. Not in an answer: read it with GetVolume.
+
+    Input only.
     """
 
 
@@ -416,7 +419,9 @@ class Credential(TypedDict, total=False):
     """(IDENTIFIER)"""
     provider: Required[str]
     """(IMMUTABLE) The provider, as ListProviders names it, e.g. `github`. `custom` is any
-    HTTPS API: destination then says which.
+    HTTPS API: destination then says which. The credential of the project's
+    shared volume has `volume`, which is not in that list: it is made with
+    the volume.
     """
     version: str
     """The number of the version new requests use; 0 if none.
@@ -586,6 +591,39 @@ class EnvironmentVariable(TypedDict, total=False):
     """Output only."""
 
 
+class Event(TypedDict, total=False):
+    """A change in the health of a credential's OAuth version."""
+
+    type: str
+    """What changed: `oauth.refresh_refused` (the provider refused the refresh),
+    `oauth.refresh_failed` (a refresh failed for a reason retrying may
+    change), `oauth.reauthorization_required` (the version cannot work again
+    without a new consent) or `oauth.recovered`. More types may be added:
+    accept one you do not know.
+
+    Output only.
+    """
+    reason: str
+    """A short code for why: `invalid_grant` or `invalid_client` (refused),
+    `provider_unavailable` (failed), `expired` or `unavailable`
+    (reauthorization required), `refreshed` or `reauthorized` (recovered).
+    More reasons may be added: accept one you do not know.
+
+    Output only.
+    """
+    version: str
+    """The version it is about,
+    `projects/{project}/credentials/{credential}/versions/{version}`.
+
+    Output only.
+    """
+    occurTime: "Timestamp"
+    """When the health changed.
+
+    Output only.
+    """
+
+
 class ExchangeLoginCodeRequest(TypedDict, total=False):
     code: Required[str]
     codeVerifier: Required[str]
@@ -738,8 +776,7 @@ class GenerateTunnelTicketResponse(TypedDict, total=False):
     """The CA certificates, PEM, that the gateway's TLS certificate chains to.
     Trust exactly these for `uri`, not the system's roots: the gateway's
     certificate is from a private CA, and this answer, over the control
-    API's own TLS, is where its trust comes from (as a kubeconfig's
-    `certificate-authority-data`). Empty: the system's roots.
+    API's own TLS, is where its trust comes from. Empty: the system's roots.
     """
 
 
@@ -772,13 +809,6 @@ class Identity(TypedDict, total=False):
     """Output only."""
     createTime: "Timestamp"
     """Output only."""
-    managed: bool
-    """Whether the identity is an agent's, made with `:createManaged`: it can
-    own a machine, a volume and sessions. An identity made with `POST
-    …/identities` is not.
-
-    Output only.
-    """
     disableTime: "Timestamp"
     """When the identity was disabled; unset while it is enabled.
 
@@ -798,6 +828,12 @@ class ListCredentialsResponse(TypedDict, total=False):
 
 class ListEnvironmentVariablesResponse(TypedDict, total=False):
     environmentVariables: "list[EnvironmentVariable]"
+    nextPageToken: str
+
+
+class ListEventsResponse(TypedDict, total=False):
+    events: "list[Event]"
+    """The latest first."""
     nextPageToken: str
 
 
@@ -960,8 +996,8 @@ class Machine(TypedDict, total=False):
     Output only.
     """
     purgeTime: "Timestamp"
-    """When a deleted machine is removed for good, with its boot volume if that
-    was made with it; empty for a machine that is not deleted.
+    """When a deleted machine is removed for good, with its boot volume if the
+    volume's `auto_delete` is true; empty for a machine that is not deleted.
 
     Output only.
     """
@@ -979,10 +1015,10 @@ class Machine(TypedDict, total=False):
     """
     cpusUsed: float | Literal["NaN", "Infinity", "-Infinity"] | None
     """The CPUs the machine uses now: 0.9 is 90 % of one CPU, and the most is
-    about `cpus`. It is the CPU time the machine's hypervisor process used
-    on the host over the last 2 s, per second: the guest's vCPUs and the
-    work the hypervisor does for its disk and network, so it can pass
-    `cpus` a little. The host measures it; the guest cannot change it.
+    about `cpus`. It is the CPU time the machine took on its host over
+    the last 2 s, per second: the guest's vCPUs and the work its host does
+    for its disk and network, so it can pass `cpus` a little. The host
+    measures it; the guest cannot change it.
     Absent, not 0, when the machine is not running (stopped, suspended,
     starting), for the first seconds after a start, a wake or a move, and
     when no figure arrived in the last 10 s.
@@ -1007,9 +1043,11 @@ class Machine(TypedDict, total=False):
     Output only. A 64-bit integer, as a decimal string.
     """
     identity: str
-    """(IMMUTABLE) (OPTIONAL) The managed identity of the machine, in the same project. Empty for
-    machines whose identity was created automatically, until
-    EnableMachineAgent.
+    """(IMMUTABLE) (OPTIONAL) The identity the machine runs as, in the same project. On creation,
+    an identity of the project; left out, the machine gets a new one. The
+    machine's sessions and guest tools need the identity's access to allow
+    the project's Teleonomy credential; a machine made without `identity`
+    has it.
     """
     mounts: "list[Mount]"
     """The volumes mounted in the machine's guest, by path.
@@ -1599,9 +1637,8 @@ class Project(TypedDict, total=False):
 
 class ProjectResourceCount(TypedDict, total=False):
     kind: str
-    """What is counted, such as `machines`, `identities`, `credentials` or
-    `vpns`. `managedIdentities` are the identities among `identities` that
-    the platform manages, and `serviceTokens` the project's live tokens.
+    """What is counted, such as `machines`, `volumes`, `identities` or
+    `credentials`. `serviceTokens` are the project's live tokens.
 
     Output only.
     """
@@ -1950,9 +1987,9 @@ class SkillRevision(TypedDict, total=False):
     sizeBytes: str
     """Output only. A 64-bit integer, as a decimal string."""
     creator: str
-    """Who made it: a person's id (`usr_…`), a service token
-    (`organizations/…/tokens/…`) or an agent's identity
-    (`projects/…/identities/…`).
+    """Who made it: a person's id (`usr_…`) or a service token
+    (`organizations/…/tokens/…`). A revision made before agents were refused
+    may name an agent's identity (`projects/…/identities/…`).
 
     Output only.
     """
@@ -2153,9 +2190,8 @@ class UsageGroup(TypedDict, total=False):
     `USAGE_GROUP_BY_RESOURCE`.
     """
     resource: str
-    """The id of the machine (`mch_…`), of the volume (`vol_…`, or `shared` for
-    the project's shared volume), or of the snapshot (`snp_…`); only with
-    `USAGE_GROUP_BY_RESOURCE`.
+    """The id of the machine (`mch_…`), or of the volume (`vol_…`, or `shared`
+    for the project's shared volume); only with `USAGE_GROUP_BY_RESOURCE`.
     """
     machine: str
     """The machine, or for a volume the machine that has it; only with
@@ -2193,13 +2229,6 @@ class UsageGroup(TypedDict, total=False):
     volumeMibHours: str
     """The provisioned size of the volumes, in MiB·h (mebibytes × hours),
     counted by the hour. Not how much of them was filled.
-
-    A 64-bit integer, as a decimal string.
-    """
-    snapshotMibHours: str
-    """What is stored of the snapshots, backups among them, in MiB·h, counted
-    by the hour: compressed, and only what changed since the volume's
-    snapshot before.
 
     A 64-bit integer, as a decimal string.
     """
@@ -2339,8 +2368,10 @@ class Volume(TypedDict, total=False):
     Output only.
     """
     identity: str
-    """The managed identity whose volume this is: it is kept when its machine
-    is removed, and the identity's next machine boots from it. Empty for
+    """The identity of the machine the volume was made with, when that
+    identity outlives its machines: one given to CreateMachine in
+    `identity`. It says where the volume comes from and decides nothing: any
+    machine of the project boots from the volume or attaches it. Empty for
     any other volume.
 
     Output only.
@@ -2353,6 +2384,17 @@ class Volume(TypedDict, total=False):
     A machine suspended meanwhile gets it after it wakes.
 
     Output only.
+    """
+    autoDelete: bool | None
+    """(OPTIONAL) Whether the volume is deleted, with its files, when the machine that
+    boots from it is removed for good: by ExpungeMachine, or at the
+    `purge_time` of a deleted machine. False unless it was set, so a volume
+    is kept: it then stays in the project with no machine, and another
+    machine can boot from it or attach it. Set on a new volume by
+    CreateMachine's `boot_volume.auto_delete` or by CreateVolume, and
+    changed by UpdateVolume. A machine that only has the volume attached
+    never deletes it. Always set in an answer for a volume of
+    `KIND_DISK`. An update that leaves it out keeps it as it is.
     """
 
 
